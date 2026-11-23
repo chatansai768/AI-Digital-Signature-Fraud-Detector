@@ -284,3 +284,128 @@ code {
   color: #e2e8f0;
   border-color: #6366f1;
 }
+
+/* ── Phase 5: Document card actions column ─────────────────────────────── */
+
+.document-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem;
+  background-color: rgba(15, 23, 42, 0.5);
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.doc-actions-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+/* Sign Document button */
+.sign-btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #6366f1;
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+
+.sign-btn:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.35);
+  color: #e0e7ff;
+}
+
+.sign-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sign-btn--signed {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+/* Status badge colour variants */
+.status-signed   { color: #34d399; }
+.status-hashed   { color: #38bdf8; }
+.status-uploaded { color: #94a3b8; }
+
+/* Signing result panel */
+.signature-result {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #1e3a5f;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.7);
+}
+
+.sig-success-msg {
+  color: #34d399;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+
+.sig-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.sig-table td {
+  padding: 0.2rem 0.5rem;
+  vertical-align: top;
+}
+
+.sig-table td:first-child {
+  color: var(--text-muted);
+  white-space: nowrap;
+  min-width: 140px;
+}
+
+.sig-table td:last-child {
+  color: #e2e8f0;
+  word-break: break-all;
+}
+
+.sig-status-badge {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid #10b981;
+  color: #34d399;
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.sig-raw-section {
+  margin-top: 0.5rem;
+}
+
+.sig-raw {
+  margin-top: 0.4rem;
+  font-size: 0.65rem;
+  color: #64748b;
+  font-family: 'Courier New', Courier, monospace;
+  word-break: break-all;
+  white-space: pre-wrap;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid #1e293b;
+  border-radius: 4px;
+  padding: 0.4rem;
+  max-height: 120px;
+  overflow-y: auto;
+}

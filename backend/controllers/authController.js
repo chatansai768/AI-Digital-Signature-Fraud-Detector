@@ -1,5 +1,6 @@
 import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
+import { recordAuditEvent } from '../services/auditService.js';
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -53,6 +54,16 @@ export const loginUser = async (req, res) => {
 
         if (user && (await user.matchPassword(password))) {
             generateToken(res, user._id, user.role);
+
+            // Phase 7: record login event (non-blocking — audit failure won't reject login)
+            recordAuditEvent({
+                userId:  user._id,
+                action:  'USER_LOGIN',
+                outcome: 'SUCCESS',
+                details: `User ${user.email} logged in successfully.`,
+                req
+            }).catch(() => {}); // already fault-tolerant inside recordAuditEvent; this is a belt-and-suspenders guard
+
             res.json({
                 _id: user._id,
                 name: user.name,

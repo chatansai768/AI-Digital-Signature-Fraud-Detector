@@ -6,6 +6,9 @@ import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import documentRoutes from './routes/documentRoutes.js';
 import signingRoutes from './routes/signingRoutes.js';
+import verificationRoutes from './routes/verificationRoutes.js';
+import auditRoutes from './routes/auditRoutes.js';
+import anomalyRoutes from './routes/anomalyRoutes.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 dotenv.config();
@@ -28,6 +31,9 @@ app.use(cookieParser());
 app.use('/api/auth', authRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/signing', signingRoutes);
+app.use('/api/verification', verificationRoutes);
+app.use('/api/audit', auditRoutes);
+app.use('/api/anomaly', anomalyRoutes);
 
 app.get('/', (req, res) => {
     res.send('AI-Based Digital Signature Fraud Detector API is running...');

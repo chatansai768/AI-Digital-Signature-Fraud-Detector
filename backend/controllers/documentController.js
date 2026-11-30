@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 
 import Document from '../models/Document.js';
+import { recordAuditEvent } from '../services/auditService.js';
 
 // ---------------------------------------------------------------------------
 // SHA-256 HASHING NOTE
@@ -80,6 +81,20 @@ export const uploadDocument = async (req, res) => {
         });
 
         const createdDoc = await newDoc.save();
+
+        // Phase 7: record upload event
+        recordAuditEvent({
+            userId:     req.user._id,
+            documentId: createdDoc._id,
+            action:     'DOCUMENT_UPLOADED',
+            outcome:    'SUCCESS',
+            details:    `Uploaded document "${createdDoc.originalName}" (${(createdDoc.fileSize / 1024).toFixed(1)} KB). SHA-256 hash computed.`,
+            metadata: {
+                originalName: createdDoc.originalName,
+                sha256Hash:   createdDoc.sha256Hash
+            },
+            req
+        }).catch(() => {});
 
         return res.status(201).json({
             message: 'Document uploaded and hashed successfully.',

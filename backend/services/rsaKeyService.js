@@ -23,11 +23,11 @@
  *   recommended by NIST. Unlike the older PKCS#1 v1.5 scheme it is not
  *   deterministic and is not vulnerable to padding-oracle attacks.
  *
- * SCOPE (Phase 5)
- *   - Key generation  ✓
- *   - Private key encryption at rest  ✓
- *   - Signing PDF bytes  ✓
- *   - Verification is out of scope for this phase (Phase 6).
+ * SCOPE
+ *   - Key generation  ✓  (Phase 5)
+ *   - Private key encryption at rest  ✓  (Phase 5)
+ *   - Signing PDF bytes  ✓  (Phase 5)
+ *   - User-facing RSA-PSS + SHA-256 verification  ✓  (Phase 6)
  */
 
 import crypto from 'crypto';
@@ -189,7 +189,7 @@ export const signDocumentBuffer = (fileBuffer, encryptedPrivateKey) => {
 
 /**
  * Verify a signature for automated self-tests ONLY.
- * This is NOT the user-facing Phase 6 verification feature.
+ * (Thin wrapper — same logic as verifyDocumentBuffer but returns a plain boolean.)
  *
  * @param {Buffer}  fileBuffer   — raw PDF bytes
  * @param {string}  signatureB64 — Base64 signature from signDocumentBuffer()
@@ -197,16 +197,91 @@ export const signDocumentBuffer = (fileBuffer, encryptedPrivateKey) => {
  * @returns {boolean}
  */
 export const verifySelfTest = (fileBuffer, signatureB64, publicKeyPem) => {
-    return crypto.verify(
-        SIGN_ALGORITHM,
-        fileBuffer,
-        {
-            key:        publicKeyPem,
-            padding:    crypto.constants.RSA_PKCS1_PSS_PADDING,
-            saltLength: PSS_SALT_LEN
-        },
-        Buffer.from(signatureB64, 'base64')
-    );
+    try {
+        return crypto.verify(
+            SIGN_ALGORITHM,
+            fileBuffer,
+            {
+                key:        publicKeyPem,
+                padding:    crypto.constants.RSA_PKCS1_PSS_PADDING,
+                saltLength: PSS_SALT_LEN
+            },
+            Buffer.from(signatureB64, 'base64')
+        );
+    } catch {
+        return false;
+    }
+};
+
+// ─── Phase 6: User-facing Verification ───────────────────────────────────────
+
+/**
+ * Verify a PDF document against a stored RSA-PSS signature and expected hash.
+ *
+ * Both checks must pass for the document to be considered VALID:
+ *   1. SHA-256 hash of fileBuffer must equal expectedSha256Hash.
+ *   2. RSA-PSS signature must cryptographically verify against fileBuffer.
+ *
+ * WHY BOTH CHECKS?
+ *   - Hash comparison is fast and immediately reveals byte-level changes.
+ *   - RSA-PSS verification proves the hash was computed by the private key holder.
+ *   Together they provide content integrity AND origin authentication.
+ *
+ * WHAT THIS DOES NOT PROVE:
+ *   ✗ It does NOT detect misuse of a legitimately-held private key (Phase 8 — AI).
+ *   ✗ It does NOT constitute legal non-repudiation without a PKI trust chain.
+ *
+ * @param {Buffer}  fileBuffer         — raw bytes of the PDF being verified
+ * @param {string}  signatureB64       — Base64 RSA-PSS signature from MongoDB Signature
+ * @param {string}  publicKeyPem       — SPKI PEM public key from MongoDB Signature
+ * @param {string}  expectedSha256Hash — SHA-256 hex digest stored at signing time
+ * @returns {{
+ *   verified: boolean,
+ *   status: 'VALID'|'TAMPERED',
+ *   hashMatch: boolean,
+ *   cryptoSignatureValid: boolean,
+ *   originalSha256: string,
+ *   currentSha256: string
+ * }}
+ */
+export const verifyDocumentBuffer = (fileBuffer, signatureB64, publicKeyPem, expectedSha256Hash) => {
+    // Step 1: Compute SHA-256 of the actual file bytes
+    const currentSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+
+    // Step 2: Compare hashes
+    const hashMatch = currentSha256 === expectedSha256Hash;
+
+    // Step 3: RSA-PSS cryptographic verification
+    // Wrapped in try/catch so malformed Base64, corrupted signatures, or
+    // incompatible keys return false cleanly instead of crashing the server.
+    let cryptoSignatureValid = false;
+    try {
+        cryptoSignatureValid = crypto.verify(
+            SIGN_ALGORITHM,
+            fileBuffer,
+            {
+                key:        publicKeyPem,
+                padding:    crypto.constants.RSA_PKCS1_PSS_PADDING,
+                saltLength: PSS_SALT_LEN
+            },
+            Buffer.from(signatureB64, 'base64')
+        );
+    } catch {
+        // Invalid Base64, wrong key type, or corrupt signature — treat as invalid
+        cryptoSignatureValid = false;
+    }
+
+    // Step 4: Final verdict — BOTH must pass
+    const verified = hashMatch && cryptoSignatureValid;
+
+    return {
+        verified,
+        status:               verified ? 'VALID' : 'TAMPERED',
+        hashMatch,
+        cryptoSignatureValid,
+        originalSha256:       expectedSha256Hash,
+        currentSha256
+    };
 };
 
 // ─── Exported metadata constants (for use in API responses) ──────────────────

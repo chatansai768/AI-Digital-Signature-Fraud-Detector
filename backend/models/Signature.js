@@ -88,6 +88,21 @@ const signatureSchema = new mongoose.Schema(
             type:    String,
             enum:    ['SIGNED', 'REVOKED'],
             default: 'SIGNED'
+        },
+
+        // ── Phase 6: Verification tracking ──────────────────────────────────
+        // Updated each time POST /api/verification/stored/:documentId is called.
+        // Null by default so Phase 5 records remain fully compatible — no migration needed.
+
+        lastVerifiedAt: {
+            type:    Date,
+            default: null
+        },
+
+        lastVerificationStatus: {
+            type:    String,
+            enum:    ['UNVERIFIED', 'VALID', 'TAMPERED'],
+            default: 'UNVERIFIED'
         }
     },
     {

@@ -28,6 +28,8 @@ import {
     verifySelfTest,
     SIGNING_METADATA
 } from '../services/rsaKeyService.js';
+import { recordAuditEvent } from '../services/auditService.js';
+import { evaluateUserRisk } from '../services/anomalyService.js';
 
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
@@ -60,6 +62,8 @@ const getOrCreateUserKey = async (userId) => {
     // `select('+encryptedPrivateKey')` overrides the schema's select:false
     let userKey = await UserKey.findOne({ userId }).select('+encryptedPrivateKey');
 
+    let isNewKey = false;
+
     if (!userKey) {
         // First time signing for this user — generate a fresh key pair
         const { publicKeyPem, encryptedPrivateKey } = generateRsaKeyPair();
@@ -73,9 +77,10 @@ const getOrCreateUserKey = async (userId) => {
 
         // Re-fetch with encryptedPrivateKey included
         userKey = await UserKey.findOne({ userId }).select('+encryptedPrivateKey');
+        isNewKey = true;
     }
 
-    return userKey;
+    return { userKey, isNewKey };
 };
 
 // ─── POST /api/signing/:documentId ───────────────────────────────────────────
@@ -143,8 +148,9 @@ export const signDocument = async (req, res) => {
 
     // ── 5. Get or create the user's RSA key pair ──────────────────────────────
     let userKey;
+    let isNewKey = false;
     try {
-        userKey = await getOrCreateUserKey(userId);
+        ({ userKey, isNewKey } = await getOrCreateUserKey(userId));
     } catch (err) {
         console.error('[signingController] Key management error:', err.message);
         // Sanitise: do not reveal key-service internals to the client
@@ -208,7 +214,44 @@ export const signDocument = async (req, res) => {
         console.warn('[signingController] Could not update Document status:', err.message);
     }
 
-    // ── 10. Return success response (no private key!) ─────────────────────────
+    // ── 10. Phase 7 audit events ──────────────────────────────────────────────
+    // Log RSA_KEY_GENERATED only when a fresh key pair was just created.
+    if (isNewKey) {
+        recordAuditEvent({
+            userId,
+            action:  'RSA_KEY_GENERATED',
+            outcome: 'SUCCESS',
+            details: `Generated a new 2048-bit RSA key pair for user ${userId}.`,
+            metadata: { signatureAlgorithm: 'RSA-PSS' },
+            req
+        }).catch(() => {});
+    }
+
+    // Always log the signing event for a newly signed document.
+    recordAuditEvent({
+        userId,
+        documentId:  document._id,
+        signatureId: signatureRecord._id,
+        action:      'DOCUMENT_SIGNED',
+        outcome:     'SUCCESS',
+        details:     `Signed "${document.originalName}" using 2048-bit RSA-PSS with SHA-256.`,
+        metadata: {
+            originalName:       document.originalName,
+            sha256Hash:         sha256Hex,
+            signatureAlgorithm: 'RSA-PSS'
+        },
+        req
+    })
+        .then(() => evaluateUserRisk(userId, {
+            documentId: document._id,
+            documentName: document.originalName,
+            triggerAction: 'DOCUMENT_SIGNED'
+        }))
+        .catch((err) => {
+            console.error('[signingController] Post-signing risk evaluation failed:', err.message);
+        });
+
+    // ── 11. Return success response (no private key!) ─────────────────────────
     return res.status(201).json({
         message:       'Digital signature created successfully. Your document has been signed using RSA-PSS with SHA-256.',
         alreadySigned: false,
